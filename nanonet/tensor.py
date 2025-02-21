@@ -95,6 +95,26 @@ class Tensor:
         out._backward = _backward
         return out
 
+    def __pow__(self, power: Union[int, float]) -> "Tensor":
+        if not isinstance(power, (int, float)):
+            raise TypeError(
+                f"Tensor ** expects an int or float exponent, got {type(power).__name__}."
+            )
+        out = Tensor(
+            self.data ** power,
+            requires_grad=self.requires_grad,
+            _children=(self,),
+            _op=f"pow{power}",
+        )
+
+        def _backward() -> None:
+            if out.grad is None or not self.requires_grad:
+                return
+            self._accumulate(power * (self.data ** (power - 1)) * out.grad)
+
+        out._backward = _backward
+        return out
+
     def __neg__(self) -> "Tensor":
         return self * -1.0
 
@@ -103,6 +123,16 @@ class Tensor:
 
     def __rsub__(self, other: ArrayLike) -> "Tensor":
         return self._ensure_tensor(other) + (-self)
+
+    def __truediv__(self, other: ArrayLike) -> "Tensor":
+        other = self._ensure_tensor(other)
+        return self * (other ** -1)
+
+    def __rtruediv__(self, other: ArrayLike) -> "Tensor":
+        return self._ensure_tensor(other) * (self ** -1)
+
+    __radd__ = __add__
+    __rmul__ = __mul__
 
     def backward(self, grad: Optional[np.ndarray] = None) -> None:
         """Run reverse-mode autodiff from this tensor."""
