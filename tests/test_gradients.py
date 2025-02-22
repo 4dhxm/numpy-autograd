@@ -11,6 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from nanonet import Tensor
+from nanonet.nn import Linear, MSELoss, ReLU, Sequential
 
 EPS = 1e-6
 ATOL = 1e-5
@@ -89,6 +90,38 @@ def run_all() -> int:
     results.append(_check("tanh", lambda t: t[0].tanh(), [np.random.randn(3, 4)]))
     results.append(_check("exp", lambda t: t[0].exp(), [np.random.randn(3, 4)]))
     results.append(_check("log", lambda t: t[0].log(), [np.random.rand(3, 4) + 0.5]))
+
+    print("\n== nn.py modules ==")
+    np.random.seed(1)
+    lin = Linear(5, 4)
+
+    def linear_fwd(t: List[Tensor]) -> Tensor:
+        return lin(t[0])
+
+    results.append(_check("Linear (input grad)", linear_fwd, [np.random.randn(2, 5)]))
+
+    def linear_param(t: List[Tensor]) -> Tensor:
+        lin.weight = t[0]
+        lin.bias = t[1]
+        x = Tensor(np.random.RandomState(7).randn(2, 5))
+        return lin(x).sum()
+
+    results.append(_check(
+        "Linear (W,b grads)",
+        linear_param,
+        [np.random.randn(4, 5), np.random.randn(4)],
+    ))
+
+    def relu_fwd(t: List[Tensor]) -> Tensor:
+        return ReLU()(t[0])
+
+    results.append(_check("ReLU module", relu_fwd, [np.random.randn(3, 4)]))
+
+    def mse_fwd(t: List[Tensor]) -> Tensor:
+        target = Tensor(np.random.RandomState(2).randn(3, 4))
+        return MSELoss()(t[0], target)
+
+    results.append(_check("MSELoss", mse_fwd, [np.random.randn(3, 4)]))
 
     passed = sum(results)
     total = len(results)
