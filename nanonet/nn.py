@@ -23,6 +23,7 @@ class Module:
         raise NotImplementedError
 
     def parameters(self) -> Iterator[Tensor]:
+        """Yield all trainable Tensor parameters in this subtree."""
         seen: set[int] = set()
         for value in self._iter_members():
             if isinstance(value, Tensor) and value.requires_grad and id(value) not in seen:
@@ -103,6 +104,7 @@ class Linear(Module):
         self.in_features = in_features
         self.out_features = out_features
 
+        # Kaiming uniform init.
         bound_w = math.sqrt(6.0 / ((1 + 5) * in_features))
         w = np.random.uniform(-bound_w, bound_w, size=(out_features, in_features))
         self.weight: Tensor = Tensor(w, requires_grad=True)
@@ -147,6 +149,34 @@ class Tanh(Module):
         return x.tanh()
 
 
+class LeakyReLU(Module):
+    """LeakyReLU activation with negative slope."""
+
+    def __init__(self, negative_slope: float = 0.01) -> None:
+        super().__init__()
+        self.negative_slope = negative_slope
+
+    def forward(self, x: Tensor) -> Tensor:
+        return x.leaky_relu(self.negative_slope)
+
+
+class Dropout(Module):
+    """Inverted dropout layer (active only during training)."""
+
+    def __init__(self, p: float = 0.5) -> None:
+        super().__init__()
+        if not 0.0 <= p < 1.0:
+            raise ValueError(f"Dropout p must be in [0, 1), got {p}.")
+        self.p = p
+
+    def forward(self, x: Tensor) -> Tensor:
+        if not self.training or self.p == 0.0:
+            return x
+        keep = 1.0 - self.p
+        mask = (np.random.rand(*x.shape) < keep).astype(np.float64) / keep
+        return x * Tensor(mask)
+
+
 class Sequential(Module):
     """Chains multiple modules sequentially."""
 
@@ -182,3 +212,40 @@ class MSELoss(Module):
             )
         diff = pred - target
         return (diff * diff).mean()
+
+
+class CrossEntropyLoss(Module):
+    """Cross-entropy loss fused with softmax for numerical stability."""
+
+    def forward(self, logits: Tensor, target) -> Tensor:
+        if logits.ndim != 2:
+            raise ValueError(
+                f"CrossEntropyLoss expects logits of shape (N, C), got {logits.shape}."
+            )
+        if isinstance(target, Tensor):
+            target_arr = target.data.astype(np.int64)
+        else:
+            target_arr = np.asarray(target, dtype=np.int64)
+        n, c = logits.shape
+        if target_arr.shape != (n,):
+            raise ValueError(
+                f"target shape must be ({n},) to match logits {logits.shape}, got {target_arr.shape}."
+            )
+        if target_arr.min() < 0 or target_arr.max() >= c:
+            raise ValueError(
+                f"target contains class index out of range [0, {c})."
+            )
+
+        # Log-sum-exp trick for numerical stability.
+        max_logit = Tensor(logits.data.max(axis=1, keepdims=True))
+        shifted = logits - max_logit
+        exp = shifted.exp()
+        sum_exp = exp.sum(axis=1, keepdims=True)
+        log_sum_exp = sum_exp.log()
+        log_probs = shifted - log_sum_exp
+
+        # Gather true class log-probs.
+        onehot = np.zeros((n, c), dtype=np.float64)
+        onehot[np.arange(n), target_arr] = 1.0
+        nll = -(log_probs * Tensor(onehot)).sum(axis=1)
+        return nll.mean()

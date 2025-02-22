@@ -11,7 +11,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from nanonet import Tensor
-from nanonet.nn import Linear, MSELoss, ReLU, Sequential
+from nanonet.nn import CrossEntropyLoss, Linear, MSELoss, ReLU, Sequential
 
 EPS = 1e-6
 ATOL = 1e-5
@@ -122,6 +122,20 @@ def run_all() -> int:
         return MSELoss()(t[0], target)
 
     results.append(_check("MSELoss", mse_fwd, [np.random.randn(3, 4)]))
+
+    def ce_fwd(t: List[Tensor]) -> Tensor:
+        target = np.array([0, 2, 1, 3])
+        return CrossEntropyLoss()(t[0], target)
+
+    results.append(_check("CrossEntropyLoss", ce_fwd, [np.random.randn(4, 5)]))
+
+    net = Sequential(Linear(5, 6), ReLU(), Linear(6, 3))
+    deep_target = np.array([0, 2, 1])
+
+    def deep_fwd(t: List[Tensor]) -> Tensor:
+        return CrossEntropyLoss()(net(t[0]), deep_target)
+
+    results.append(_check("Sequential MLP+CE", deep_fwd, [np.random.randn(3, 5)]))
 
     passed = sum(results)
     total = len(results)
