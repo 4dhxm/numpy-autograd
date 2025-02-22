@@ -115,10 +115,10 @@ class Linear(Module):
             self.bias = None
 
     def forward(self, x: Tensor) -> Tensor:
-        # Strict input check (requires ndim == 2)
-        if x.ndim != 2 or x.shape[1] != self.in_features:
+        if x.ndim < 2 or x.shape[-1] != self.in_features:
             raise ValueError(
-                f"Linear expected input of shape (N, {self.in_features}), got shape {x.shape}."
+                f"Linear expected input with last dim {self.in_features}, "
+                f"got shape {x.shape}. Did you forget to flatten?"
             )
         out = x @ self.weight.T
         if self.bias is not None:
