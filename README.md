@@ -24,6 +24,8 @@ test acc:     0.9807
 
 ## Why I built this
 
+By [Adham Yasser](https://adhamy.com/#nanonet)
+
 I wanted to build something I actually understood end to end. Most ML courses hand you PyTorch and say "trust the framework" — which is fine until you hit a weird gradient bug and have no idea where to look. So I built the whole thing myself: the tensor ops, the backward pass, the optimizer. It took a weekend and it was worth it. 98% on MNIST from scratch feels a lot better than 99% with five imported abstractions.
 
 ## Results
